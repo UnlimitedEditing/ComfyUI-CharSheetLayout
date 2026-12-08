@@ -216,7 +216,7 @@ def split_changes(text):
     return text[:i].strip(" ;|\n"), text[i + 5:].strip(" ;|\n")
 
 
-def compose(body, heads_grid, expr_grid, info="", expression_names="", previous=None):
+def compose(body, heads_grid, expr_grid, info="", expression_names="", previous=None, portrait=None):
     """info = 'Name; Age: ..; Height: ..' (semicolons or new lines). The first part without a colon is the name."""
     parts = [p.strip() for p in info.replace("\n", ";").split(";") if p.strip()]
     name = next((p for p in parts if ":" not in p), "Character")
@@ -232,7 +232,7 @@ def compose(body, heads_grid, expr_grid, info="", expression_names="", previous=
     write(d, (30, 18), name.upper(), 82, bold=2, max_w=580)
     write(d, (36, 122), "CHARACTER TURNAROUND", 38, fill=DIM, max_w=570)
     d.line([(36, 178), (610, 178)], fill=LINE, width=3)
-    page.paste(cover(heads[1], 580, 850), (30, 198))
+    page.paste(cover(heads[1] if portrait is None else portrait, 580, 850), (30, 198))
     write(d, (36, 1070), name.upper(), 44, bold=1, max_w=570)
     write(d, (36, 1126), "Character Reference", 32, fill=DIM)
     for i, fact in enumerate(facts):

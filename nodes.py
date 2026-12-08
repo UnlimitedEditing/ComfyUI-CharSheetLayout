@@ -40,15 +40,16 @@ class UE_CharSheetLayout:
         return {"required": {"body": ("IMAGE",), "heads": ("IMAGE",), "expressions": ("IMAGE",),
                              "info": ("STRING", {"default": "", "multiline": True}),
                              "expression_names": ("STRING", {"default": ""})},
-                "optional": {"previous": ("IMAGE",)}}
+                "optional": {"previous": ("IMAGE",), "portrait": ("IMAGE",)}}
 
     RETURN_TYPES = ("IMAGE",)
     FUNCTION = "run"
     CATEGORY = "UnlimitedEditing/character"
 
-    def run(self, body, heads, expressions, info, expression_names, previous=None):
+    def run(self, body, heads, expressions, info, expression_names, previous=None, portrait=None):
         page = compose(_pil(body), _pil(heads), _pil(expressions), info, expression_names,
-                       None if previous is None else _pil(previous))
+                       None if previous is None else _pil(previous),
+                       None if portrait is None else _pil(portrait))
         return (_tensor(page),)
 
 
@@ -74,8 +75,8 @@ class UE_CharSheetReel:
     def INPUT_TYPES(cls):
         return {"required": {"frames": ("IMAGE",)}}
 
-    RETURN_TYPES = ("IMAGE", "IMAGE", "IMAGE")
-    RETURN_NAMES = ("body", "heads", "expressions")
+    RETURN_TYPES = ("IMAGE", "IMAGE", "IMAGE", "IMAGE")
+    RETURN_NAMES = ("body", "heads", "expressions", "portrait")
     FUNCTION = "run"
     CATEGORY = "UnlimitedEditing/character"
 
