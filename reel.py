@@ -139,4 +139,4 @@ def grids(frames):
     W, H = held[0].size
     head = lambda f: f.crop((0, int(H * 0.05), W, int(H * 0.92)))
     heads = grid([head(f) for f in held[6:]], 3)
-    return body, heads, head(held[7])     # the portrait is the three-quarter head view
+    return body, heads, head(held[6])     # portrait = front head view; three-quarter turns are not reliable
