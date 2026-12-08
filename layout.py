@@ -44,11 +44,29 @@ def bbox(im):
     return (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)
 
 
-def cells(im, cols, rows, inset=0.008):
-    cw, ch = im.width / cols, im.height / rows
-    dx, dy = int(cw * inset), int(ch * inset)
-    return [im.crop((int(c * cw) + dx, int(r * ch) + dy, int((c + 1) * cw) - dx, int((r + 1) * ch) - dy))
-            for r in range(rows) for c in range(cols)]
+def seams(im, n, axis):
+    """Cut positions for n parts. The model's grid lines drift a little, so snap to the strongest edge nearby."""
+    a = np.asarray(im.convert("L"), dtype=np.int16)
+    size = a.shape[axis]
+    step = np.abs(np.diff(a, axis=axis)).mean(axis=1 - axis)
+    cuts = [0]
+    for k in range(1, n):
+        mid, r = size * k // n, int(size * 0.03)
+        window = step[mid - r:mid + r]
+        best = int(window.argmax())
+        cuts.append(mid - r + best + 1 if window[best] > 3 * np.median(step) else mid)
+    return cuts + [size]
+
+
+def cells(im, cols, rows, inset=0.008, snap=True):
+    xs = seams(im, cols, 1) if snap else [im.width * c // cols for c in range(cols + 1)]
+    ys = seams(im, rows, 0) if snap else [im.height * r // rows for r in range(rows + 1)]
+    out = []
+    for r in range(rows):
+        for c in range(cols):
+            dx, dy = int((xs[c + 1] - xs[c]) * inset), int((ys[r + 1] - ys[r]) * inset)
+            out.append(im.crop((xs[c] + dx, ys[r] + dy, xs[c + 1] - dx, ys[r + 1] - dy)))
+    return out
 
 
 def cover(im, w, h, fx=0.5, fy=0.35):
@@ -73,24 +91,43 @@ def around(im, cx, cy, w, h, aspect):
 
 def details(body, heads, aspect):
     """Nine close-up tiles cut from the high resolution renders. Positions are fractions of each subject's box."""
-    views = cells(body, 6, 1, inset=0.0)
+    views = cells(body, 6, 1, inset=0.0, snap=False)
 
     def part(src, fx, fy, fh):
         x0, y0, x1, y1 = bbox(src)
         h = (y1 - y0) * fh
         return around(src, x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy, h * aspect, h, aspect)
 
+    def face(src, fx, down, fh):
+        """Anchored on the top of the hair: `down` and `fh` are fractions of the head cell height."""
+        x0, y0, x1, _ = bbox(src)
+        h = src.height * fh
+        return around(src, x0 + (x1 - x0) * fx, y0 + src.height * down, h * aspect, h, aspect)
+
+    def boot(src):
+        """Centre on the first boot: the leftmost solid run of pixels just above the floor shadow."""
+        _, y0, _, y1 = bbox(src)
+        band = foreground(src)[int(y1 - (y1 - y0) * 0.09): int(y1 - (y1 - y0) * 0.04)]
+        solid = np.where(band.mean(axis=0) > 0.6)[0] if len(band) else []
+        cx = src.width * 0.35
+        if len(solid):
+            runs = np.split(solid, np.where(np.diff(solid) > 3)[0] + 1)
+            run = next((r for r in runs if len(r) > src.width * 0.05), runs[0])
+            cx = float(run.mean())
+        h = (y1 - y0) * 0.13
+        return around(src, cx, y1 - h * 0.48, h * aspect, h, aspect)
+
     front, side, back = views[0], views[2], views[4]
     return [
-        part(heads[0], 0.42, 0.49, 0.13),   # eye
-        part(heads[0], 0.37, 0.60, 0.13),   # skin
-        part(heads[2], 0.55, 0.48, 0.34),   # ear and side of head
+        face(heads[0], 0.40, 0.32, 0.13),   # eye
+        face(heads[0], 0.38, 0.43, 0.15),   # skin
+        face(heads[2], 0.45, 0.38, 0.30),   # side of head
         part(heads[3], 0.50, 0.35, 0.40),   # hair
         part(front, 0.50, 0.24, 0.15),      # chest
         part(front, 0.50, 0.47, 0.15),      # waist
         part(side, 0.50, 0.55, 0.22),       # side of clothing
         part(back, 0.50, 0.28, 0.22),       # upper back
-        part(front, 0.30, 0.94, 0.12),      # footwear
+        boot(front),                        # footwear
     ]
 
 
@@ -102,7 +139,7 @@ def swatches(body, head_front):
         a = np.asarray(src.convert("RGB").crop((int(cx) - d, int(cy) - d, int(cx) + d, int(cy) + d)))
         return tuple(int(v) for v in np.median(a.reshape(-1, 3), axis=0))
 
-    front = cells(body, 6, 1, inset=0.0)[0]
+    front = cells(body, 6, 1, inset=0.0, snap=False)[0]
     return [("Skin", median(head_front, 0.40, 0.52)), ("Hair", median(head_front, 0.50, 0.07)),
             ("Top", median(front, 0.50, 0.28)), ("Bottom", median(front, 0.42, 0.60)),
             ("Shoes", median(front, 0.35, 0.965))]
