@@ -69,6 +69,30 @@ def cells(im, cols, rows, inset=0.008, snap=True):
     return out
 
 
+def figures(body, n=6):
+    """Split the turnaround between figures: cut at the emptiest column near each even division."""
+    count = foreground(body).sum(axis=0)
+    step = body.width / n
+    cuts = [0]
+    for k in range(1, n):
+        lo, hi = int((k - 0.4) * step), int((k + 0.4) * step)
+        window = count[lo:hi]
+        empty = np.where(window <= window.min() + body.height * 0.005)[0]
+        cuts.append(lo + int(empty[np.abs(empty + lo - k * step).argmin()]))
+    cuts.append(body.width)
+    return [body.crop((cuts[i], 0, cuts[i + 1], body.height)) for i in range(n)]
+
+
+def contain(im, w, h):
+    """Scale to fit inside w x h without losing anything; pad with the colour of the nearest edge."""
+    s = min(w / im.width, h / im.height)
+    small = im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS)
+    a = np.asarray(small.convert("RGB"))
+    x, y = (w - small.width) // 2, (h - small.height) // 2
+    pad = ((y, h - small.height - y), (x, w - small.width - x), (0, 0))
+    return Image.fromarray(np.pad(a, pad, mode="edge"))
+
+
 def cover(im, w, h, fx=0.5, fy=0.35):
     """Scale to fill w x h, cropping around the focus point."""
     s = max(w / im.width, h / im.height)
@@ -91,7 +115,7 @@ def around(im, cx, cy, w, h, aspect):
 
 def details(body, heads, aspect):
     """Nine close-up tiles cut from the high resolution renders. Positions are fractions of each subject's box."""
-    views = cells(body, 6, 1, inset=0.0, snap=False)
+    views = figures(body)
 
     def part(src, fx, fy, fh):
         x0, y0, x1, y1 = bbox(src)
@@ -139,10 +163,17 @@ def swatches(body, head_front):
         a = np.asarray(src.convert("RGB").crop((int(cx) - d, int(cy) - d, int(cx) + d, int(cy) + d)))
         return tuple(int(v) for v in np.median(a.reshape(-1, 3), axis=0))
 
-    front = cells(body, 6, 1, inset=0.0, snap=False)[0]
+    def lowest(src):
+        """Median of the subject pixels in the footwear band, so the backdrop between the feet never counts."""
+        _, y0, _, y1 = bbox(src)
+        top, bottom = int(y1 - (y1 - y0) * 0.08), int(y1 - (y1 - y0) * 0.03)
+        a = np.asarray(src.convert("RGB"))[top:bottom][foreground(src)[top:bottom]]
+        return tuple(int(v) for v in np.median(a, axis=0)) if len(a) else median(src, 0.35, 0.95)
+
+    front = figures(body)[0]
     return [("Skin", median(head_front, 0.40, 0.52)), ("Hair", median(head_front, 0.50, 0.07)),
             ("Top", median(front, 0.50, 0.28)), ("Bottom", median(front, 0.42, 0.60)),
-            ("Shoes", median(front, 0.35, 0.965))]
+            ("Shoes", lowest(front))]
 
 
 def compose(body, heads_grid, expr_grid, info="", expression_names=""):
@@ -177,7 +208,7 @@ def compose(body, heads_grid, expr_grid, info="", expression_names=""):
         write(d, (x + 50, 1668), label, 26, fill=DIM, anchor="ma")
 
     # centre: the turnaround
-    page.paste(cover(body, 2310, 1620, fy=0.5), (636, 20))
+    page.paste(contain(body, 2310, 1620), (636, 20))
 
     # right column: head turnaround and expressions
     d.line([(2966, 20), (2966, H - 20)], fill=LINE, width=3)
