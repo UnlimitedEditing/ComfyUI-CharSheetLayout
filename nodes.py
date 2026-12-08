@@ -2,6 +2,7 @@ import numpy as np
 import torch
 from PIL import Image
 
+from . import reel
 from .layout import HEAD_PANEL, TURNAROUND, compose, read_sheet, split_changes
 
 
@@ -51,6 +52,39 @@ class UE_CharSheetLayout:
         return (_tensor(page),)
 
 
-NODE_CLASS_MAPPINGS = {"UE_CharSheetLayout": UE_CharSheetLayout, "UE_CharSheetInput": UE_CharSheetInput}
+class UE_CharSheetReelPrompt:
+    """Writes the three-shot video prompt, with the changes restated in every shot."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {k: ("STRING", {"default": "", "multiline": True}) for k in ("injuries", "gear", "background")}}
+
+    RETURN_TYPES = ("STRING",)
+    FUNCTION = "run"
+    CATEGORY = "UnlimitedEditing/character"
+
+    def run(self, injuries, gear, background):
+        return (reel.prompt(injuries, gear, background),)
+
+
+class UE_CharSheetReel:
+    """Picks the sheet panels out of the video frames."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"frames": ("IMAGE",)}}
+
+    RETURN_TYPES = ("IMAGE", "IMAGE", "IMAGE")
+    RETURN_NAMES = ("body", "heads", "expressions")
+    FUNCTION = "run"
+    CATEGORY = "UnlimitedEditing/character"
+
+    def run(self, frames):
+        images = [_pil(frames[i:i + 1]) for i in range(len(frames))]
+        return tuple(_tensor(g) for g in reel.grids(images))
+
+
+NODE_CLASS_MAPPINGS = {"UE_CharSheetLayout": UE_CharSheetLayout, "UE_CharSheetInput": UE_CharSheetInput,
+                       "UE_CharSheetReelPrompt": UE_CharSheetReelPrompt, "UE_CharSheetReel": UE_CharSheetReel}
 NODE_DISPLAY_NAME_MAPPINGS = {"UE_CharSheetLayout": "Character Sheet Layout (UE)",
                               "UE_CharSheetInput": "Character Sheet Input (UE)"}
