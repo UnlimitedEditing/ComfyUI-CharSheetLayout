@@ -87,9 +87,12 @@ def contain(im, w, h):
     """Scale to fit inside w x h without losing anything; pad with the colour of the nearest edge."""
     s = min(w / im.width, h / im.height)
     small = im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS)
-    a = np.asarray(small.convert("RGB"))
+    a = np.array(small.convert("RGB"))
     x, y = (w - small.width) // 2, (h - small.height) // 2
     pad = ((y, h - small.height - y), (x, w - small.width - x), (0, 0))
+    if pad[0] != (0, 0):
+        # flat colour above and below: repeating the edge row smears floor shadows into stripes
+        a[0], a[-1] = np.median(a[0], axis=0), np.median(a[-1], axis=0)
     return Image.fromarray(np.pad(a, pad, mode="edge"))
 
 
