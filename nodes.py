@@ -75,8 +75,8 @@ class UE_CharSheetReel:
     def INPUT_TYPES(cls):
         return {"required": {"frames": ("IMAGE",)}}
 
-    RETURN_TYPES = ("IMAGE", "IMAGE", "IMAGE", "IMAGE")
-    RETURN_NAMES = ("body", "heads", "expressions", "portrait")
+    RETURN_TYPES = ("IMAGE", "IMAGE", "IMAGE")
+    RETURN_NAMES = ("body", "heads", "portrait")
     FUNCTION = "run"
     CATEGORY = "UnlimitedEditing/character"
 
