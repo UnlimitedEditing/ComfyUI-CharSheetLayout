@@ -1,15 +1,17 @@
 """Turn one reference clip into the body and head grids and the portrait compose() takes.
 
 The clip is two shots, a body orbit and a head orbit. Each asks for one full turn at a steady pace that then stops,
-so a viewing angle is a fraction of the turning time. The cut and the stop are both measured in the clip.
+so a viewing angle is a fraction of the turning time. The cut, the moment the camera starts moving and the moment it
+stops are measured in the clip: the model waits a little first and takes a little longer than asked.
 """
 import numpy as np
 from PIL import Image
 
 FPS = 24
 TURN_S = 4.0                                    # one full turn
-SHOT_S = 4.5                                    # the turn plus a short stop; 226 frames (17k+5 grid)
-# degrees for each sheet slot; the camera passes the person's left side first
+SHOT_S = 5.0                                    # the turn plus waiting and stopping
+TURN_FRAMES = 102                               # what the model really takes; 260 frames (17k+5 grid) in the clip
+# degrees for each sheet slot; the model picks the direction of travel, which only mirrors the order of the views
 BODY_AT = (0, 45, 90, 135, 180, 270)            # front, 3/4, side facing left, 3/4 back, back, side facing right
 HEAD_AT = (0, 45, 90, 180, 315, 270)            # front, 3/4, side, back, other 3/4, other side
 
@@ -40,23 +42,26 @@ def prompt(injuries, gear, background):
 
 
 def turns(frames):
-    """For each of the two shots: (first frame, number of frames the full turn takes)."""
+    """For each of the two shots: (frame the turn starts, number of frames one full turn takes)."""
     n = len(frames)
     small = np.stack([np.asarray(f.convert("L").resize((64, 112)), dtype=np.float32) for f in frames])
     diff = np.abs(np.diff(small, axis=0)).mean(axis=(1, 2))
     lo, hi = int(n * 0.3), int(n * 0.7)
     cut = lo + int(diff[lo:hi].argmax()) + 1
     out = []
+    body = TURN_FRAMES
     for start, end in ((0, cut), (cut, n)):
-        motion = diff[start:end - 1]
-        pace = np.median(motion[:max(1, len(motion) // 2)])
-        still = motion < pace * 0.35
-        # the stop: the first frame past 40% of the shot from which the picture stays (almost) still
-        stop = next((i for i in range(int(len(motion) * 0.4), len(motion) - 4) if still[i:].mean() > 0.85), None)
-        if stop is None:
-            stop = min(end - start - 1, int(round(TURN_S * FPS)))
-        out.append((start, stop))
-        print(f"[CharSheetReel] shot {start}-{end}: turn takes {stop} frames ({stop / FPS:.2f} s)")
+        motion = np.convolve(diff[start:end - 1], np.ones(5) / 5, mode="same")
+        moving = motion > np.percentile(motion, 75) * 0.35
+        first = next((i for i in range(len(moving) - 6) if moving[i:i + 6].all()), 0)
+        stop = next((i for i in range(first + 24, len(moving) - 6) if not moving[i:i + 6].any()), None)
+        turn = None if stop is None else stop - first
+        # no clear stop (the clip ran out) or an odd one: use the pace of the body turn
+        if turn is None or abs(turn - body) > body * 0.2:
+            turn = body
+        body = turn
+        out.append((start + first, turn))
+        print(f"[CharSheetReel] shot {start}-{end}: turn starts at {start + first}, takes {turn} frames ({turn / FPS:.2f} s)")
     return out
 
 
