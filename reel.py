@@ -1,33 +1,21 @@
-"""Turn one reference clip into the three grids and the portrait compose() takes.
+"""Turn one reference clip into the body and head grids and the portrait compose() takes.
 
-The clip is a list of short held shots: one per body angle and one per head angle. Each angle
-has its own shot because an orbiting camera turns at a different speed every run. Cuts are measured in the clip.
+The clip is two shots, a body orbit and a head orbit. Each asks for one full turn at a steady pace that then stops,
+so a viewing angle is a fraction of the turning time. The cut and the stop are both measured in the clip.
 """
 import numpy as np
 from PIL import Image
 
 FPS = 24
-SHOT_S = 0.75                                   # seconds per held shot; 226 frames (17k+5 grid)
+TURN_S = 4.0                                    # one full turn
+SHOT_S = 4.5                                    # the turn plus a short stop; 226 frames (17k+5 grid)
+# degrees for each sheet slot; the camera passes the person's left side first
+BODY_AT = (0, 45, 90, 135, 180, 270)            # front, 3/4, side facing left, 3/4 back, back, side facing right
+HEAD_AT = (0, 45, 90, 180, 315, 270)            # front, 3/4, side, back, other 3/4, other side
 
-# front, 3/4, side facing left, 3/4 back, back, side facing right: the order the sheet shows them
-BODY_VIEWS = (
-    "seen straight from the front, facing the camera",
-    "in three-quarter front view, turned halfway so the face points toward the left edge of the frame",
-    "in strict side profile at 90 degrees, the nose pointing to the left edge of the frame",
-    "in three-quarter view from behind, mostly the back visible, turned toward the left edge of the frame",
-    "seen straight from behind, the back to the camera and the face hidden",
-    "in strict side profile at 90 degrees, the nose pointing to the right edge of the frame",
-)
-HEAD_VIEWS = (
-    BODY_VIEWS[0],
-    BODY_VIEWS[1],
-    BODY_VIEWS[2],
-    "seen straight from behind, only the back of the head and the back of the neck, the face hidden",
-    "in three-quarter front view, turned halfway so the face points toward the right edge of the frame",
-    BODY_VIEWS[5],
-)
-SHOTS = len(BODY_VIEWS) + len(HEAD_VIEWS)
-STARTS = [SHOT_S * i for i in range(1, SHOTS)]    # start of every shot after the first, in seconds
+TURN = ("The camera rotates around <Subject 1> at a perfectly steady constant pace with no easing in or out, completing "
+        f"exactly one full 360 degree rotation in exactly {TURN_S:g} seconds, from the front past the left side, the back "
+        "and the right side to the front, and then comes to a complete stop.")
 
 
 def stamp(seconds):
@@ -39,42 +27,41 @@ def prompt(injuries, gear, background):
     changes = "; ".join(t.strip(" .;") for t in (injuries, gear) if t.strip(" .;"))
     override = f", and these changes replace what <Picture 1> and <Picture 2> show in every shot: {changes}" if changes else ""
     state = f", and through the whole shot: {changes}" if changes else ""
-    shots = [f"a locked-off full body shot of <Subject 1> standing as still as a statue, the whole figure from the top of "
-             f"the head to the soles of the boots in frame, at the same distance as [Shot 1], {v}{state}."
-             for v in BODY_VIEWS]
-    shots += [f"a locked-off head and shoulders close-up of <Subject 1> holding perfectly still, {v}{state}."
-              for v in HEAD_VIEWS]
-    text = ["[Shot 1] Live-action, cinematic, " + shots[0]]
-    text += [f"[Shot {n}] At {stamp(t)}, the camera cuts to {s}" for n, t, s in zip(range(2, SHOTS + 1), STARTS, shots[1:])]
-    appears = ", ".join(f"[Shot {n}]" for n in range(1, SHOTS + 1))
     return (
         "subject_definitions: <Subject 1> is the person in <Picture 1> and <Picture 2>, with the same face, hair, skin, "
-        "build and clothing. summary: [reference generation] A studio character reference reel of <Subject 1>: held "
-        "full body views and held head views. retention_analysis: <Subject 1> (appears in "
-        f"{appears}): fully_preserved - face, hair and clothing{override}. detailed_description: Live-action, "
-        f"cinematic, a realistic studio photograph with soft even light on {background}, long lens. " + " ".join(text) +
-        " overall_soundscape: Quiet studio room tone. non_diegetic_music: N/A")
+        "build and clothing. summary: [reference generation] A studio character reference reel of <Subject 1>: a full "
+        "body turnaround and a head turnaround. retention_analysis: <Subject 1> (appears in [Shot 1], [Shot 2]): "
+        f"fully_preserved - face, hair and clothing{override}. detailed_description: Live-action, cinematic, a realistic "
+        f"studio photograph with soft even light on {background}, long lens. [Shot 1] Live-action, cinematic, a full "
+        "body shot of <Subject 1> standing as still as a statue, the whole figure from the top of the head to the soles "
+        f"of the boots in frame{state}. {TURN} [Shot 2] At {stamp(SHOT_S)}, the camera cuts to a head and shoulders "
+        f"close-up of <Subject 1> holding perfectly still, starting from the front{state}. {TURN} "
+        "overall_soundscape: Quiet studio room tone. non_diegetic_music: N/A")
 
 
-def segments(frames):
-    """(start, end) of each shot, from the strongest jumps in the clip. The model's cuts drift well away from the
-    times asked for, so only their order is trusted."""
+def turns(frames):
+    """For each of the two shots: (first frame, number of frames the full turn takes)."""
     n = len(frames)
     small = np.stack([np.asarray(f.convert("L").resize((64, 112)), dtype=np.float32) for f in frames])
     diff = np.abs(np.diff(small, axis=0)).mean(axis=(1, 2))
-    cuts = []
-    for i in np.argsort(diff)[::-1]:
-        c = int(i) + 1
-        if len(cuts) == SHOTS - 1:
-            break
-        if 8 <= c <= n - 8 and all(abs(c - o) >= 9 for o in cuts):
-            cuts.append(c)
-    edges = [0] + sorted(cuts) + [n]
-    return list(zip(edges[:-1], edges[1:]))
+    lo, hi = int(n * 0.3), int(n * 0.7)
+    cut = lo + int(diff[lo:hi].argmax()) + 1
+    out = []
+    for start, end in ((0, cut), (cut, n)):
+        motion = diff[start:end - 1]
+        pace = np.median(motion[:max(1, len(motion) // 2)])
+        still = motion < pace * 0.35
+        # the stop: the first frame past 40% of the shot from which the picture stays (almost) still
+        stop = next((i for i in range(int(len(motion) * 0.4), len(motion) - 4) if still[i:].mean() > 0.85), None)
+        if stop is None:
+            stop = min(end - start - 1, int(round(TURN_S * FPS)))
+        out.append((start, stop))
+        print(f"[CharSheetReel] shot {start}-{end}: turn takes {stop} frames ({stop / FPS:.2f} s)")
+    return out
 
 
-def at(frames, start, end, fraction):
-    return frames[min(end - 1, start + int(round((end - start) * fraction)))]
+def at(frames, start, turn, degrees):
+    return frames[min(len(frames) - 1, start + int(round(turn * degrees / 360)))]
 
 
 def level(im, target):
@@ -133,10 +120,11 @@ def figures(shots):
 
 def grids(frames):
     """frames: list of PIL images. Returns (body 6x1, heads 3x2, portrait)."""
-    held = [at(frames, a, b, 0.5) for a, b in segments(frames)]
-    target = backdrop(held[0])
-    body = figures([level(f, target) for f in held[:6]])
-    W, H = held[0].size
+    body_turn, head_turn = turns(frames)
+    views = [at(frames, *body_turn, d) for d in BODY_AT]
+    target = backdrop(views[0])
+    body = figures([level(f, target) for f in views])
+    W, H = views[0].size
     head = lambda f: f.crop((0, int(H * 0.05), W, int(H * 0.92)))
-    heads = grid([head(f) for f in held[6:]], 3)
-    return body, heads, head(held[6])     # portrait = front head view; three-quarter turns are not reliable
+    tiles = [head(at(frames, *head_turn, d)) for d in HEAD_AT]
+    return body, grid(tiles, 3), tiles[1]     # the portrait is the three-quarter view
