@@ -176,7 +176,44 @@ def swatches(body, head_front):
             ("Shoes", lowest(front))]
 
 
-def compose(body, heads_grid, expr_grid, info="", expression_names=""):
+# Where the sheet keeps things, shared by compose() and read_sheet().
+TURNAROUND = (636, 20, 2946, 1640)
+HEAD_PANEL = (2992, 80, 3820, 928)
+KEPT = ((0, 0, 624, 190), (0, 1060, 624, 1520))   # title and name block, carried over on an update
+
+
+def read_sheet(im):
+    """If `im` is a sheet made by compose() (any size), return it at 3840x2160, otherwise None.
+
+    Looks for the flat panel grey in the margins and the two divider lines, so a 16:9 photo does not pass.
+    """
+    if abs(im.width / im.height - W / H) > 0.03:
+        return None
+    page = im.convert("RGB").resize((W, H), Image.LANCZOS)
+    a = np.asarray(page, dtype=np.int16)
+
+    def is_back(x, y):
+        return np.abs(np.median(a[y - 3:y + 4, x - 3:x + 4].reshape(-1, 3), axis=0) - BG).max() <= 14
+
+    margins = [(626, 600), (12, 1900), (2956, 400), (2956, 2000), (3832, 1000), (3832, 2100), (1500, 2150),
+               (300, 2152), (1500, 1690), (2000, 8)]
+    if sum(is_back(x, y) for x, y in margins) < len(margins) - 1:
+        return None
+    upright = a[300:1900, 2962:2971].mean(axis=(0, 2)).max()
+    level = a[1718:1727, 100:2800].mean(axis=(1, 2)).max()
+    return page if min(upright, level) > sum(BG) / 3 + 30 else None
+
+
+def split_changes(text):
+    """'injuries ... GEAR: items ...' -> (injuries, gear)."""
+    low = text.lower()
+    i = low.find("gear:")
+    if i < 0:
+        return text.strip(), ""
+    return text[:i].strip(" ;|\n"), text[i + 5:].strip(" ;|\n")
+
+
+def compose(body, heads_grid, expr_grid, info="", expression_names="", previous=None):
     """info = 'Name; Age: ..; Height: ..' (semicolons or new lines). The first part without a colon is the name."""
     parts = [p.strip() for p in info.replace("\n", ";").split(";") if p.strip()]
     name = next((p for p in parts if ":" not in p), "Character")
@@ -208,7 +245,7 @@ def compose(body, heads_grid, expr_grid, info="", expression_names=""):
         write(d, (x + 50, 1668), label, 26, fill=DIM, anchor="ma")
 
     # centre: the turnaround
-    page.paste(contain(body, 2310, 1620), (636, 20))
+    page.paste(contain(body, 2310, 1620), TURNAROUND[:2])
 
     # right column: head turnaround and expressions
     d.line([(2966, 20), (2966, H - 20)], fill=LINE, width=3)
@@ -227,4 +264,7 @@ def compose(body, heads_grid, expr_grid, info="", expression_names=""):
     tw, gap = 316, 8
     for i, t in enumerate(details(body, heads, tw / 340)):
         page.paste(cover(t, tw, 340, fy=0.5), (30 + i * (tw + gap), 1800))
+    if previous is not None:
+        for box in KEPT:
+            page.paste(previous.crop(box), box[:2])
     return page
