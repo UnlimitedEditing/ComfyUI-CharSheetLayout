@@ -58,14 +58,16 @@ class UE_CharSheetReelPrompt:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {k: ("STRING", {"default": "", "multiline": True}) for k in ("injuries", "gear", "background")}}
+        return {"required": {k: ("STRING", {"default": "", "multiline": True}) for k in ("injuries", "gear", "background")},
+                "optional": {"edit1": ("IMAGE",), "edit2": ("IMAGE",)}}
 
     RETURN_TYPES = ("STRING",)
     FUNCTION = "run"
     CATEGORY = "UnlimitedEditing/character"
 
-    def run(self, injuries, gear, background):
-        return (reel.prompt(injuries, gear, background),)
+    def run(self, injuries, gear, background, edit1=None, edit2=None):
+        edits = (edit1 is not None) + (edit2 is not None)
+        return (reel.prompt(injuries, gear, background, edits),)
 
 
 class UE_CharSheetReel:

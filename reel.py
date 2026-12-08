@@ -24,16 +24,28 @@ def stamp(seconds):
     return f"{int(seconds // 60):02d}:{seconds % 60:06.3f}"
 
 
-def prompt(injuries, gear, background):
-    """The changes are written into every shot: declared only once they drop out of later shots."""
+def prompt(injuries, gear, background, edits=0):
+    """The changes are written into every shot: declared only once they drop out of later shots.
+
+    edits = number of edited pictures given as <Picture 3> onwards. They show the character as it is now and outrank
+    the old sheet in <Picture 1> and <Picture 2>.
+    """
     changes = "; ".join(t.strip(" .;") for t in (injuries, gear) if t.strip(" .;"))
     override = f", and these changes replace what <Picture 1> and <Picture 2> show in every shot: {changes}" if changes else ""
     state = f", and through the whole shot: {changes}" if changes else ""
+    people, kept = "<Picture 1> and <Picture 2>", "face, hair and clothing"
+    if edits:
+        new = " and ".join(f"<Picture {3 + i}>" for i in range(edits))
+        people = f"<Picture 1>, <Picture 2> and {new}"
+        override = (f". {new} shows how <Subject 1> looks now and outranks <Picture 1> and <Picture 2> wherever they differ: "
+                    f"every change seen in {new} appears in every shot where that side of the body can be seen, and "
+                    "<Picture 1> and <Picture 2> only supply what it does not show" + (f". The changes: {changes}" if changes else ""))
+        state = f", looking exactly as in {new}" + (f", with {changes}" if changes else "")
     return (
-        "subject_definitions: <Subject 1> is the person in <Picture 1> and <Picture 2>, with the same face, hair, skin, "
+        f"subject_definitions: <Subject 1> is the person in {people}, with the same face, hair, skin, "
         "build and clothing. summary: [reference generation] A studio character reference reel of <Subject 1>: a full "
         "body turnaround and a head turnaround. retention_analysis: <Subject 1> (appears in [Shot 1], [Shot 2]): "
-        f"fully_preserved - face, hair and clothing{override}. detailed_description: Live-action, cinematic, a realistic "
+        f"fully_preserved - {kept}{override}. detailed_description: Live-action, cinematic, a realistic "
         f"studio photograph with soft even light on {background}, long lens. [Shot 1] Live-action, cinematic, a full "
         "body shot of <Subject 1> standing as still as a statue, the whole figure from the top of the head to the soles "
         f"of the boots in frame{state}. {TURN} [Shot 2] At {stamp(SHOT_S)}, the camera cuts to a head and shoulders "
