@@ -207,6 +207,15 @@ def read_sheet(im):
     return page if min(upright, level) > sum(BG) / 3 + 30 else None
 
 
+def expression_grid(page):
+    """The six expression pictures of a sheet, labels removed, as one 3x2 grid. `page` is a sheet from read_sheet()."""
+    grid = Image.new("RGB", (816, 1000))
+    for i in range(6):
+        x, y = 2992 + (i % 3) * 278, 1018 + (i // 3) * 562
+        grid.paste(page.crop((x, y, x + 272, y + 500)), ((i % 3) * 272, (i // 3) * 500))
+    return grid
+
+
 def split_changes(text):
     """'injuries ... GEAR: items ...' -> (injuries, gear)."""
     low = text.lower()

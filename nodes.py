@@ -3,7 +3,7 @@ import torch
 from PIL import Image
 
 from . import reel
-from .layout import HEAD_PANEL, TURNAROUND, compose, read_sheet, split_changes
+from .layout import HEAD_PANEL, TURNAROUND, compose, expression_grid, read_sheet, split_changes
 
 
 def _pil(t):
@@ -21,8 +21,8 @@ class UE_CharSheetInput:
     def INPUT_TYPES(cls):
         return {"required": {"image": ("IMAGE",), "text": ("STRING", {"default": "", "multiline": True})}}
 
-    RETURN_TYPES = ("BOOLEAN", "IMAGE", "IMAGE", "IMAGE", "STRING", "STRING")
-    RETURN_NAMES = ("is_sheet", "turnaround", "heads", "sheet", "injuries", "gear")
+    RETURN_TYPES = ("BOOLEAN", "IMAGE", "IMAGE", "IMAGE", "STRING", "STRING", "IMAGE")
+    RETURN_NAMES = ("is_sheet", "turnaround", "heads", "sheet", "injuries", "gear", "expressions")
     FUNCTION = "run"
     CATEGORY = "UnlimitedEditing/character"
 
@@ -30,8 +30,8 @@ class UE_CharSheetInput:
         page = read_sheet(_pil(image))
         injuries, gear = split_changes(text)
         if page is None:
-            return (False, image, image, image, injuries, gear)
-        return (True, _tensor(page.crop(TURNAROUND)), _tensor(page.crop(HEAD_PANEL)), _tensor(page), injuries, gear)
+            return (False, image, image, image, injuries, gear, image)
+        return (True, _tensor(page.crop(TURNAROUND)), _tensor(page.crop(HEAD_PANEL)), _tensor(page), injuries, gear, _tensor(expression_grid(page)))
 
 
 class UE_CharSheetLayout:

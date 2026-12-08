@@ -27,20 +27,21 @@ def stamp(seconds):
 def prompt(injuries, gear, background, edits=0):
     """The changes are written into every shot: declared only once they drop out of later shots.
 
-    edits = number of edited pictures given as <Picture 3> onwards. They show the character as it is now and outrank
-    the old sheet in <Picture 1> and <Picture 2>.
+    edits = number of edited pictures. The first is <Picture 1> and says who the character is now; the old sheet
+    follows as <Picture 2>; a second edit is <Picture 3>. Listing the old sheet first made the model ignore the edit.
     """
     changes = "; ".join(t.strip(" .;") for t in (injuries, gear) if t.strip(" .;"))
     override = f", and these changes replace what <Picture 1> and <Picture 2> show in every shot: {changes}" if changes else ""
     state = f", and through the whole shot: {changes}" if changes else ""
     people, kept = "<Picture 1> and <Picture 2>", "face, hair and clothing"
     if edits:
-        new = " and ".join(f"<Picture {3 + i}>" for i in range(edits))
-        people = f"<Picture 1>, <Picture 2> and {new}"
-        override = (f". {new} shows how <Subject 1> looks now and outranks <Picture 1> and <Picture 2> wherever they differ: "
-                    f"every change seen in {new} appears in every shot where that side of the body can be seen, and "
-                    "<Picture 1> and <Picture 2> only supply what it does not show" + (f". The changes: {changes}" if changes else ""))
-        state = f", looking exactly as in {new}" + (f", with {changes}" if changes else "")
+        new = "<Picture 1> and <Picture 3>" if edits > 1 else "<Picture 1>"
+        people = new
+        kept = f"face, hair, body, clothing, gear and injuries exactly as in {new}"
+        override = (f". <Picture 2> is an older picture of <Subject 1> from before these changes: take from it only the "
+                    f"shape of sides that {new} cannot show, never anything that {new} contradicts"
+                    + (f". The changes: {changes}" if changes else ""))
+        state = f", one single person looking exactly as in {new}" + (f", with {changes}" if changes else "")
     return (
         f"subject_definitions: <Subject 1> is the person in {people}, with the same face, hair, skin, "
         "build and clothing. summary: [reference generation] A studio character reference reel of <Subject 1>: a full "
